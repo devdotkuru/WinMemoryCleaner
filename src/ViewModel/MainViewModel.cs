@@ -1618,6 +1618,9 @@ namespace WinMemoryCleaner
                 try
                 {
                     // Check if it's busy
+                    if (IsBusy && _cancellationTokenSource.Token.WaitHandle.WaitOne(500))
+                        break;
+
                     if (IsBusy)
                         continue;
 
@@ -1705,6 +1708,9 @@ namespace WinMemoryCleaner
                 try
                 {
                     // Check if it's busy
+                    if (IsBusy && _cancellationTokenSource.Token.WaitHandle.WaitOne(500))
+                        break;
+
                     if (IsBusy)
                         continue;
 

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Windows.Threading;
 
 namespace WinMemoryCleaner
 {
@@ -29,8 +30,29 @@ namespace WinMemoryCleaner
         /// <param name="propertyName">Name of the property.</param>
         public void RaisePropertyChanged([CallerMemberName] string propertyName = null)
         {
-            if (PropertyChanged != null)
-                PropertyChanged.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            var handler = PropertyChanged;
+
+            if (handler == null)
+                return;
+
+            var args = new PropertyChangedEventArgs(propertyName);
+            var application = System.Windows.Application.Current;
+            var dispatcher = application != null ? application.Dispatcher : null;
+
+            if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished && !dispatcher.CheckAccess())
+            {
+                dispatcher.BeginInvoke((Action)(() =>
+                {
+                    var currentHandler = PropertyChanged;
+
+                    if (currentHandler != null)
+                        currentHandler.Invoke(this, args);
+                }), DispatcherPriority.DataBind);
+
+                return;
+            }
+
+            handler.Invoke(this, args);
         }
 
         /// <summary>

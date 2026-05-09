@@ -471,22 +471,60 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>
+        /// Runs notification-area work on the WPF dispatcher when the app has one.
+        /// </summary>
+        /// <param name="action">Action to execute.</param>
+        /// <param name="priority">Dispatcher priority.</param>
+        /// <returns><c>true</c> if the action was queued to the dispatcher; otherwise, <c>false</c>.</returns>
+        private static bool BeginInvokeOnDispatcher(Action action, DispatcherPriority priority)
+        {
+            if (action == null)
+                return true;
+
+            try
+            {
+                var application = WpfApplication.Current;
+                var dispatcher = application != null ? application.Dispatcher : null;
+
+                if (dispatcher == null)
+                    return false;
+
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return true;
+
+                if (dispatcher.CheckAccess())
+                    return false;
+
+                dispatcher.BeginInvoke(action, priority);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug(ex);
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Shows or hides the loading cursor and enables/disables the context menu
         /// </summary>
         /// <param name="running">if set to <c>true</c> shows loading cursor and disables menu</param>
         public void Loading(bool running)
         {
-            if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            if (BeginInvokeOnDispatcher(() => Loading(running), DispatcherPriority.Background))
                 return;
 
-            // Multi-threading trick
-            WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+            try
             {
                 Mouse.OverrideCursor = running ? Cursors.Wait : null;
 
-                if (_notifyIcon.ContextMenuStrip != null)
+                if (_notifyIcon != null && _notifyIcon.ContextMenuStrip != null)
                     _notifyIcon.ContextMenuStrip.Enabled = !running;
-            });
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug(ex);
+            }
         }
 
         /// <summary>
@@ -498,6 +536,9 @@ namespace WinMemoryCleaner
         /// <param name="icon">The notification icon type</param>
         public void Notify(string message, string title = null, int timeout = 5, Enums.Icon.Notification icon = Enums.Icon.Notification.None)
         {
+            if (BeginInvokeOnDispatcher(() => Notify(message, title, timeout, icon), DispatcherPriority.Background))
+                return;
+
             if (_notifyIcon == null)
                 return;
 
@@ -567,26 +608,23 @@ namespace WinMemoryCleaner
             if (_rotationTimer != null)
                 return;
 
-            if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
-                return;
-
             try
             {
-                WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                {
-                    try
-                    {
-                        _currentRotationAngle = 0;
+                if (BeginInvokeOnDispatcher(StartRotationAnimation, DispatcherPriority.Background))
+                    return;
 
-                        _rotationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-                        _rotationTimer.Tick += OnRotationTimerTick;
-                        _rotationTimer.Start();
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Debug(ex);
-                    }
-                });
+                try
+                {
+                    _currentRotationAngle = 0;
+
+                    _rotationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                    _rotationTimer.Tick += OnRotationTimerTick;
+                    _rotationTimer.Start();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug(ex);
+                }
             }
             catch (Exception ex)
             {
@@ -604,16 +642,10 @@ namespace WinMemoryCleaner
 
             try
             {
-                if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
-                {
-                    CleanupRotationTimer();
+                if (BeginInvokeOnDispatcher(StopRotationAnimation, DispatcherPriority.Background))
                     return;
-                }
 
-                WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                {
-                    CleanupRotationTimer();
-                });
+                CleanupRotationTimer();
             }
             catch (Exception ex)
             {
@@ -631,6 +663,9 @@ namespace WinMemoryCleaner
         {
             if (memory == null)
                 throw new ArgumentNullException("memory");
+
+            if (BeginInvokeOnDispatcher(() => Update(memory, isOptimizing), DispatcherPriority.Background))
+                return;
 
             lock (_disposeLock)
             {

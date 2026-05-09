@@ -10,7 +10,7 @@ namespace WinMemoryCleaner
     {
         #region Fields
 
-        private bool _isBusy;
+        private volatile bool _isBusy;
 
         #endregion
 
@@ -47,6 +47,13 @@ namespace WinMemoryCleaner
             }
             set
             {
+                if (_isBusy == value)
+                    return;
+
+                _isBusy = value;
+
+                RaisePropertyChanged();
+
                 try
                 {
                     NotificationService.Loading(value);
@@ -55,10 +62,6 @@ namespace WinMemoryCleaner
                 {
                     // ignored
                 }
-
-                _isBusy = value;
-
-                RaisePropertyChanged();
             }
         }
 
